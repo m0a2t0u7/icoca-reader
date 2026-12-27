@@ -1,3 +1,3 @@
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="#58D2FA" />
+    <gradient android:angle="315" android:startColor="#65F1F2" android:endColor="#00BAB7" />
 </shape>

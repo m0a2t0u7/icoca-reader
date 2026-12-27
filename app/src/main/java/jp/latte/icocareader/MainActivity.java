@@ -95,12 +95,12 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
     }
 
     private void applyColors() {
-        colorBg = dark ? 0xFF101C23 : 0xFFF3FAFF;
-        colorText = dark ? 0xFFE6F0F4 : 0xFF102C3A;
-        colorAccent = dark ? 0xFF9DDDE8 : 0xFF00688A;
+        colorBg = dark ? 0xFF101C23 : 0xFFF4FDFC;
+        colorText = dark ? 0xFFE6F0F4 : 0xFF091D46;
+        colorAccent = dark ? 0xFF9DDDE8 : 0xFF007B76;
         colorSub = dark ? 0xFFBACBD3 : 0xFF49636F;
         colorSurface = dark ? 0xFF1B2B34 : Color.WHITE;
-        colorTint = dark ? 0xFF25434D : 0xFFD9F5FF;
+        colorTint = dark ? 0xFF25434D : 0xFFD8F8F3;
 
         getWindow().setStatusBarColor(colorBg);
         getWindow().setNavigationBarColor(colorBg);
@@ -183,14 +183,17 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.ic_transit);
         header.addView(logo, new LinearLayout.LayoutParams(dp(42), dp(42)));
-        TextView title = makeText("ICOCAリーダー", 21, true, colorText);
+        TextView title = makeText("ICOCAリーダー＋", 20, true, colorText);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         titleParams.leftMargin = dp(10);
         titleParams.rightMargin = dp(10);
         androidx.core.view.ViewCompat.setAccessibilityHeading(title, true);
+        title.setGravity(Gravity.CENTER);
         header.addView(title, titleParams);
-        Button themeButton = makeButton(dark ? "ライト" : "ダーク");
+        Button themeButton = makeButton(dark ? "☀" : "☾");
+        themeButton.setTextSize(23);
+        themeButton.setMinimumWidth(dp(48));
         themeButton.setContentDescription(dark ? "ライトモードに切り替え" : "ダークモードに切り替え");
         themeButton.setOnClickListener(view -> {
             dark = !dark;
@@ -202,32 +205,45 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
         add(root, header, 0);
 
         LinearLayout balance = surface(0xFF10465B, 20);
-        add(balance, makeText("ICOCA   /   最終残高", 14, true, dark ? 0xFFBFE9F2 : 0xFF114B66), 0);
+        statusText = makeText("", 15, true, colorText);
+        statusText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        statusText.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.mint_waves, 0, 0, 0);
+        statusText.setCompoundDrawableTintList(ColorStateList.valueOf(colorText));
+        statusText.setCompoundDrawablePadding(dp(6));
+        add(balance, statusText, 0);
+        ((LinearLayout.LayoutParams) statusText.getLayoutParams()).rightMargin = dp(44);
+        balance.setPadding(dp(18), dp(18), dp(18), dp(50));
         balanceText = makeText("未読み取り", 42, true, dark ? Color.WHITE : 0xFF082F50);
         balance.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 dark ? new int[]{0xFF134461, 0xFF096065}
-                     : new int[]{0xFF8AD9FF, 0xFFACF7DF}));
+                     : new int[]{0xFF8FF3F4, 0xFFCCFFEA}));
         balance.getBackground().setDither(true);
         ((GradientDrawable) balance.getBackground()).setCornerRadius(dp(22));
+        balance.setBackground(new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{balance.getBackground(), getDrawable(R.drawable.mint_route)}));
+        balance.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(22));
+            }
+        });
+        balance.setClipToOutline(true);
         balanceText.setSingleLine();
-        balanceText.setAutoSizeTextTypeUniformWithConfiguration(18, 46, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        balanceText.setAutoSizeTextTypeUniformWithConfiguration(18, 50, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         balanceText.setHeight(dp(72));
         add(balance, balanceText, 2);
+        ((LinearLayout.LayoutParams) balanceText.getLayoutParams()).rightMargin = dp(54);
         deltaText = makeText("", 15, true, dark ? 0xFFAAFAE0 : 0xFF00534B);
         add(balance, deltaText, 0);
+        ((LinearLayout.LayoutParams) deltaText.getLayoutParams()).rightMargin = dp(104);
         lastReadText = makeText("", 13, false, dark ? 0xFFD1E9F0 : 0xFF164660);
         add(balance, lastReadText, 2);
+        ((LinearLayout.LayoutParams) lastReadText.getLayoutParams()).rightMargin = dp(110);
         add(root, balance, 14);
 
-        LinearLayout scan = surface(colorTint, 14);
-        statusText = makeText("", 15, true, colorAccent);
-        statusText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        add(scan, statusText, 0);
         nfcSettings = makeButton("NFC設定を開く");
         styleButton(nfcSettings, true);
         nfcSettings.setOnClickListener(view -> openNfcSettings());
-        add(scan, nfcSettings, 8);
-        add(root, scan, 10);
+        add(root, nfcSettings, 8);
 
         LinearLayout history = surface(colorSurface, 14);
         LinearLayout tabs = new LinearLayout(this);
@@ -269,7 +285,22 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
         restoreButton = makeButton("以前の記録を復元");
         restoreButton.setOnClickListener(v -> startRestore());
         add(storage, restoreButton, 6);
-        add(root, storage, 14);
+        Button saveMenu = makeButton("保存・共有");
+        saveMenu.setTextSize(18);
+        saveMenu.setTextColor(colorText);
+        saveMenu.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.mint_cloud_save, 0, 0, 0);
+        saveMenu.setCompoundDrawableTintList(ColorStateList.valueOf(colorText));
+        saveMenu.setMinimumHeight(dp(56));
+        saveMenu.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22004655),
+                rounded(dark ? colorTint : 0xFF93EFE5, 16), null));
+        storage.setVisibility(loadReadings().length() == 0 ? View.VISIBLE : View.GONE);
+        saveMenu.setOnClickListener(v -> {
+            boolean open = storage.getVisibility() != View.VISIBLE;
+            storage.setVisibility(open ? View.VISIBLE : View.GONE);
+            if (open) page.post(() -> page.smoothScrollTo(0, saveMenu.getTop()));
+        });
+        add(root, saveMenu, 12);
+        add(root, storage, 8);
 
         TextView version = makeText("バージョン " + BuildConfig.VERSION_NAME, 13, false, colorSub);
         version.setGravity(Gravity.CENTER);
@@ -298,7 +329,7 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
         } else if (disabled) {
             statusText.setText("読み取りにはNFCをオンにしてください");
         } else {
-            statusText.setText("カードをスマホの背面にかざす");
+            statusText.setText("カードを背面にかざす");
         }
     }
 
@@ -346,7 +377,7 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
             } else {
                 for (String line : lastCardHistory) {
                     String[] fields = line.split("　", 3);
-                    addHistoryRow(fields[1] + "　" + fields[0], fields[2]);
+                    addHistoryRow(fields[0].substring(5) + "  " + fields[1], fields[2]);
                 }
             }
             return;
@@ -400,8 +431,26 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
         }
         LinearLayout row = column();
         row.setPadding(dp(2), dp(8), dp(2), dp(8));
-        add(row, makeText(label, 13, false, colorSub), 0);
-        add(row, makeText(amount, 16, true, colorText), 1);
+        TextView info = makeText(label, 14, true, colorText);
+        TextView value = makeText(amount, 16, true, colorText);
+        if (!showReadings) {
+            int icon = label.contains("運賃") || label.contains("バス") ? R.drawable.mint_ride
+                    : label.contains("物販") ? R.drawable.mint_shop : R.drawable.mint_pass;
+            info.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0);
+            info.setCompoundDrawableTintList(ColorStateList.valueOf(colorAccent));
+            info.setCompoundDrawablePadding(dp(8));
+        }
+        if (!showReadings && getResources().getConfiguration().screenWidthDp >= 350
+                && getResources().getConfiguration().fontScale <= 1.15f) {
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(dp(52));
+            row.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            row.addView(value);
+        } else {
+            add(row, info, 0);
+            add(row, value, 2);
+        }
         add(historyRows, row, 0);
     }
 
