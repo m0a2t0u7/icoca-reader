@@ -95,12 +95,12 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
     }
 
     private void applyColors() {
-        colorBg = dark ? 0xFF101C23 : 0xFFF1F6F8;
+        colorBg = dark ? 0xFF101C23 : 0xFFF3FAFF;
         colorText = dark ? 0xFFE6F0F4 : 0xFF102C3A;
-        colorAccent = dark ? 0xFF9DDDE8 : 0xFF075D70;
+        colorAccent = dark ? 0xFF9DDDE8 : 0xFF00688A;
         colorSub = dark ? 0xFFBACBD3 : 0xFF49636F;
         colorSurface = dark ? 0xFF1B2B34 : Color.WHITE;
-        colorTint = dark ? 0xFF25434D : 0xFFDCEEF2;
+        colorTint = dark ? 0xFF25434D : 0xFFD9F5FF;
 
         getWindow().setStatusBarColor(colorBg);
         getWindow().setNavigationBarColor(colorBg);
@@ -202,19 +202,20 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
         add(root, header, 0);
 
         LinearLayout balance = surface(0xFF10465B, 20);
-        add(balance, makeText("ICOCA   /   最終残高", 14, true, 0xFFBFE9F2), 0);
-        balanceText = makeText("未読み取り", 42, true, Color.WHITE);
+        add(balance, makeText("ICOCA   /   最終残高", 14, true, dark ? 0xFFBFE9F2 : 0xFF114B66), 0);
+        balanceText = makeText("未読み取り", 42, true, dark ? Color.WHITE : 0xFF082F50);
         balance.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF102C48, 0xFF075C69}));
+                dark ? new int[]{0xFF134461, 0xFF096065}
+                     : new int[]{0xFF8AD9FF, 0xFFACF7DF}));
         balance.getBackground().setDither(true);
         ((GradientDrawable) balance.getBackground()).setCornerRadius(dp(22));
         balanceText.setSingleLine();
         balanceText.setAutoSizeTextTypeUniformWithConfiguration(18, 46, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         balanceText.setHeight(dp(72));
         add(balance, balanceText, 2);
-        deltaText = makeText("", 15, true, 0xFFAAFAE0);
+        deltaText = makeText("", 15, true, dark ? 0xFFAAFAE0 : 0xFF00534B);
         add(balance, deltaText, 0);
-        lastReadText = makeText("", 13, false, 0xFFD1E9F0);
+        lastReadText = makeText("", 13, false, dark ? 0xFFD1E9F0 : 0xFF164660);
         add(balance, lastReadText, 2);
         add(root, balance, 14);
 
