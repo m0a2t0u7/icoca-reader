@@ -668,7 +668,7 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
                 fos.write(buildJson().getBytes(StandardCharsets.UTF_8));
             }
             Uri uri = FileProvider.getUriForFile(this,
-                    "jp.latte.icocareader.fileprovider", file);
+                    getPackageName() + ".fileprovider", file);
             Intent intent = new Intent(Intent.ACTION_SEND);
             intent.setType("application/json");
             intent.putExtra(Intent.EXTRA_STREAM, uri);
