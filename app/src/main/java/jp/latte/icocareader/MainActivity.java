@@ -60,6 +60,10 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
     private LinearLayout root;
     private TextView statusText;
     private TextView balanceText;
+    private TextView deltaText;
+    private ScrollView page;
+    private int limit = 20;
+    private Button restoreButton;
     private TextView lastReadText;
     private TextView driveStatusText;
     private LinearLayout historyRows;
@@ -184,7 +188,7 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         titleParams.leftMargin = dp(10);
         titleParams.rightMargin = dp(10);
-        title.setAccessibilityHeading(true);
+        androidx.core.view.ViewCompat.setAccessibilityHeading(title, true);
         header.addView(title, titleParams);
         Button themeButton = makeButton(dark ? "ライト" : "ダーク");
         themeButton.setContentDescription(dark ? "ライトモードに切り替え" : "ダークモードに切り替え");
@@ -198,9 +202,18 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
         add(root, header, 0);
 
         LinearLayout balance = surface(0xFF10465B, 20);
-        add(balance, makeText("最後に読み取った残高", 14, true, 0xFFBFE9F2), 0);
+        add(balance, makeText("ICOCA   /   最終残高", 14, true, 0xFFBFE9F2), 0);
         balanceText = makeText("未読み取り", 42, true, Color.WHITE);
+        balance.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF102C48, 0xFF075C69}));
+        balance.getBackground().setDither(true);
+        ((GradientDrawable) balance.getBackground()).setCornerRadius(dp(22));
+        balanceText.setSingleLine();
+        balanceText.setAutoSizeTextTypeUniformWithConfiguration(18, 46, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        balanceText.setHeight(dp(72));
         add(balance, balanceText, 2);
+        deltaText = makeText("", 15, true, 0xFFAAFAE0);
+        add(balance, deltaText, 0);
         lastReadText = makeText("", 13, false, 0xFFD1E9F0);
         add(balance, lastReadText, 2);
         add(root, balance, 14);
@@ -242,7 +255,7 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
 
         LinearLayout storage = surface(colorSurface, 14);
         TextView storageTitle = makeText("記録の保存・共有", 17, true, colorText);
-        storageTitle.setAccessibilityHeading(true);
+        androidx.core.view.ViewCompat.setAccessibilityHeading(storageTitle, true);
         add(storage, storageTitle, 0);
         driveStatusText = makeText("", 13, false, colorSub);
         add(storage, driveStatusText, 4);
@@ -252,13 +265,16 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
         Button shareButton = makeButton("記録をJSONで共有");
         shareButton.setOnClickListener(view -> shareJsonFile());
         add(storage, shareButton, 6);
+        restoreButton = makeButton("以前の記録を復元");
+        restoreButton.setOnClickListener(v -> startRestore());
+        add(storage, restoreButton, 6);
         add(root, storage, 14);
 
         TextView version = makeText("バージョン " + BuildConfig.VERSION_NAME, 13, false, colorSub);
         version.setGravity(Gravity.CENTER);
         add(root, version, 16);
 
-        ScrollView scroll = new ScrollView(this);
+        ScrollView scroll = page = new ScrollView(this);
         scroll.setBackgroundColor(colorBg);
         scroll.setFillViewport(true);
         scroll.addView(root);
@@ -287,18 +303,34 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
 
     private void refreshAll() {
         refreshNfcStatus();
-        JSONObject latest = loadReadings().optJSONObject(0);
+        JSONArray saved = loadReadings();
+        JSONObject latest = saved.optJSONObject(0);
+        restoreButton.setVisibility(latest == null ? View.VISIBLE : View.GONE);
+        deltaText.setVisibility(View.GONE);
+        if (latest != null) {
+            String id = latest.optString("idm");
+            for (int i = 1; !id.isEmpty() && i < saved.length(); i++) {
+                JSONObject older = saved.optJSONObject(i);
+                if (older == null || !id.equals(older.optString("idm"))) continue;
+                int delta = latest.optInt("balance") - older.optInt("balance");
+                deltaText.setText(delta == 0 ? "前回と同じ残高" : "前回比  " + (delta > 0 ? "+" : "") + yen(delta));
+                deltaText.setVisibility(View.VISIBLE);
+                break;
+            }
+        }
         balanceText.setText(latest == null ? "未読み取り" : yen(latest.optInt("balance", 0)));
         lastReadText.setVisibility(latest == null ? View.GONE : View.VISIBLE);
         if (latest != null) {
-            lastReadText.setText("最終読取  " + displayTime(latest.optString("readAt", "")));
+            String id = latest.optString("idm");
+            lastReadText.setText(displayTime(latest.optString("readAt", ""))
+                    + (id.length() < 4 ? "" : "   •••• " + id.substring(id.length() - 4)));
         }
         renderHistory();
 
         String uri = prefs.getString(KEY_DRIVE_URI, "");
         driveStatusText.setText(uri == null || uri.isEmpty()
                 ? "Drive自動保存：未設定"
-                : "Drive自動保存：設定済み");
+                : prefs.getString("backup_state", "自動保存先を設定済み"));
     }
 
     private void renderHistory() {
@@ -320,17 +352,34 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
         }
 
         JSONArray readings = loadReadings();
-        for (int i = 0; i < readings.length(); i++) {
+        for (int i = 0; i < Math.min(limit, readings.length()); i++) {
             JSONObject record = readings.optJSONObject(i);
             if (record == null) continue;
             int balance = record.optInt("balance", 0);
-            JSONObject previous = readings.optJSONObject(i + 1);
+            String id = record.optString("idm");
+            JSONObject previous = null;
+            for (int k = i + 1; !id.isEmpty() && k < readings.length(); k++) {
+                JSONObject candidate = readings.optJSONObject(k);
+                if (candidate != null && id.equals(candidate.optString("idm"))) {
+                    previous = candidate;
+                    break;
+                }
+            }
             int difference = previous == null ? 0 : balance - previous.optInt("balance", balance);
             String detail = yen(balance);
             if (difference != 0) {
                 detail += "  （前回比 " + (difference > 0 ? "+" : "") + yen(difference) + "）";
             }
-            addHistoryRow(displayTime(record.optString("readAt", "")), detail);
+            addHistoryRow(displayTime(record.optString("readAt", ""))
+                    + (id.length() < 4 ? "" : "   •••• " + id.substring(id.length() - 4)), detail);
+        }
+        if (limit < readings.length()) {
+            Button more = makeButton("さらに表示");
+            more.setOnClickListener(v -> {
+                limit += 20;
+                renderHistory();
+            });
+            add(historyRows, more, 8);
         }
         if (historyRows.getChildCount() == 0) addEmptyHistory("まだ読み取り記録がありません");
     }
@@ -385,9 +434,10 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
             return;
         }
         try {
+            runOnUiThread(() -> statusText.setText("読み取り中　そのままお待ちください"));
             nfcF.connect();
             byte[] idm = tag.getId();
-            lastIdmHex = toHex(idm);
+            String cardId = toHex(idm);
 
             byte[] balanceBlock = readBlocks(nfcF, idm, SERVICE_BALANCE, new int[]{0});
             if (balanceBlock == null || balanceBlock.length < 16) {
@@ -408,15 +458,18 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
             } catch (Exception ignored) {
             }
             nfcF.close();
-            runOnUiThread(() -> onReadingSuccess(balance, cardHist));
+            runOnUiThread(() -> onReadingSuccess(balance, cardHist, cardId));
         } catch (Exception e) {
             try { nfcF.close(); } catch (Exception ignored) {}
-            runOnUiThread(() -> Toast.makeText(this,
-                    "読み取れませんでした。カードを離さず、もう一度かざしてください", Toast.LENGTH_LONG).show());
+            runOnUiThread(() -> {
+                statusText.setText("読み取り失敗　カードを離して再度かざしてください");
+                page.scrollTo(0, 0);
+            });
         }
     }
 
-    private void onReadingSuccess(int balance, List<String> cardHist) {
+    private void onReadingSuccess(int balance, List<String> cardHist, String cardId) {
+        lastIdmHex = cardId;
         Vibrator vib = (Vibrator) getSystemService(VIBRATOR_SERVICE);
         if (vib != null) vib.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE));
 
@@ -425,7 +478,7 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
         if (readings.length() > 0) {
             JSONObject latest = readings.optJSONObject(0);
             long prevMs = latest.optLong("readAtMs", 0);
-            if (latest.optInt("balance", -1) == balance
+            if (cardId.equals(latest.optString("idm")) && latest.optInt("balance", -1) == balance
                     && System.currentTimeMillis() - prevMs < 60_000) {
                 duplicate = true;
             }
@@ -449,6 +502,9 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
         lastCardHistory = cardHist;
         scannedThisSession = true;
         refreshAll();
+        page.scrollTo(0, 0);
+        statusText.setText("読み取り完了　カードを離してください");
+        statusText.postDelayed(this::refreshNfcStatus, 3000);
         Toast.makeText(this, duplicate ? "同じ残高のため記録は追加しませんでした"
                 : "記録しました", Toast.LENGTH_SHORT).show();
     }
@@ -568,6 +624,10 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 1002 && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            restore(data.getData());
+            return;
+        }
         if (requestCode == REQ_CREATE_DOC && resultCode == RESULT_OK && data != null) {
             Uri uri = data.getData();
             if (uri == null) return;
@@ -575,10 +635,10 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
                 getContentResolver().takePersistableUriPermission(uri,
                         Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
             } catch (Exception ignored) {}
-            prefs.edit().putString(KEY_DRIVE_URI, uri.toString()).apply();
+            prefs.edit().putString(KEY_DRIVE_URI, uri.toString()).remove("backup_state").apply();
             writeDriveFileIfSet();
             refreshAll();
-            Toast.makeText(this, "連携ファイルを設定しました", Toast.LENGTH_SHORT).show();
+            
         }
     }
 
@@ -591,9 +651,12 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
             out.write(buildJson().getBytes(StandardCharsets.UTF_8));
             out.flush();
         } catch (Exception e) {
+            prefs.edit().putString("backup_state", "保存失敗　保存先を選び直してください").apply();
             Toast.makeText(this, "連携ファイルへ書き込めませんでした。設定から選び直してください",
                     Toast.LENGTH_LONG).show();
+            return;
         }
+        prefs.edit().putString("backup_state", "ファイル保存済み  " + displayTime(isoNow())).apply();
     }
 
     private void shareJsonFile() {
@@ -613,6 +676,96 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
             startActivity(Intent.createChooser(intent, "記録ファイルの送り先"));
         } catch (Exception e) {
             Toast.makeText(this, "共有ファイルを作れませんでした", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void startRestore() {
+        if (loadReadings().length() > 0) {
+            Toast.makeText(this, "復元は記録がない端末で利用できます", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/plain", "application/octet-stream"});
+        try {
+            startActivityForResult(intent, 1002);
+        } catch (android.content.ActivityNotFoundException unavailable) {
+            Toast.makeText(this, "ファイル選択を開けませんでした", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void restore(Uri uri) {
+        if (loadReadings().length() > 0) {
+            Toast.makeText(this, "復元は記録がない端末で利用できます", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            byte[] bytes;
+            try (java.io.InputStream input = getContentResolver().openInputStream(uri);
+                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                if (input == null) throw new java.io.IOException();
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (output.size() + count > 10 * 1024 * 1024) throw new java.io.IOException();
+                    output.write(buffer, 0, count);
+                }
+                bytes = output.toByteArray();
+            }
+            JSONObject backup = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+            if (!"icoca-reader".equals(backup.optString("app"))) throw new IllegalArgumentException();
+            JSONArray records = backup.getJSONArray("readings");
+            if (records.length() == 0) {
+                Toast.makeText(this, "復元する記録がありません", Toast.LENGTH_LONG).show();
+                return;
+            }
+            java.util.HashSet<String> ids = new java.util.HashSet<>();
+            java.util.ArrayList<JSONObject> validated = new java.util.ArrayList<>();
+            for (int i = 0; i < records.length(); i++) {
+                JSONObject record = records.getJSONObject(i);
+                String id = record.getString("id");
+                String readAt = record.getString("readAt");
+                Object balanceValue = record.get("balance");
+                if (!(balanceValue instanceof Number)) throw new IllegalArgumentException();
+                double amount = ((Number) balanceValue).doubleValue();
+                if (amount < 0 || amount > 65535 || amount != Math.floor(amount)) throw new IllegalArgumentException();
+                if (id.isEmpty() || !ids.add(id) || !"nfc".equals(record.getString("source"))) throw new IllegalArgumentException();
+                String idm = record.getString("idm");
+                if (!idm.matches("[0-9A-Fa-f]{16}")) throw new IllegalArgumentException();
+                long timestamp = java.time.OffsetDateTime.parse(readAt).toInstant().toEpochMilli();
+                JSONObject clean = new JSONObject();
+                clean.put("id", id);
+                clean.put("readAt", readAt);
+                clean.put("readAtMs", timestamp);
+                clean.put("balance", (int) amount);
+                clean.put("source", "nfc");
+                clean.put("idm", idm);
+                validated.add(clean);
+            }
+            validated.sort((left, right) -> Long.compare(right.optLong("readAtMs"), left.optLong("readAtMs")));
+            JSONArray restored = new JSONArray();
+            for (JSONObject record : validated) restored.put(record);
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("読み取り記録を復元")
+                    .setMessage(restored.length() + "件の記録をこの端末に保存します。")
+                    .setNegativeButton("キャンセル", null)
+                    .setPositiveButton("復元する", (dialog, which) -> {
+                        if (loadReadings().length() > 0) {
+                            Toast.makeText(this, "記録が追加されたため復元を中止しました", Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        if (!prefs.edit().putString(KEY_READINGS, restored.toString()).commit()) {
+                            Toast.makeText(this, "記録を保存できませんでした", Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        showReadings = true;
+                        refreshAll();
+                        page.scrollTo(0, 0);
+                        Toast.makeText(this, "記録を復元しました", Toast.LENGTH_SHORT).show();
+                    }).show();
+        } catch (Exception invalid) {
+            Toast.makeText(this, "ICOCAリーダーの有効な記録ファイルを選んでください", Toast.LENGTH_LONG).show();
         }
     }
 
